@@ -124,5 +124,12 @@
     "endDate": "2027-03-21",
     "location": "Samaná, DR",
     "status": "confirmed"
+  },
+  {
+    "guest": "Traveling: Australia - New Zealand",
+    "startDate": "2027-02-19",
+    "endDate": "2027-03-07",
+    "location": "Oceania",
+    "status": "confirmed"
   }
 ]
