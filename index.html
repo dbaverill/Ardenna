@@ -1588,7 +1588,9 @@
                 const thumb = document.createElement('div');
                 thumb.className = 'photo-thumb' + (idx === 0 ? ' is-first' : '');
                 const img = document.createElement('img');
-                img.src = getImgUrl(photoPath);
+                img.src = getThumbUrl(photoPath);
+                img.loading = 'lazy';
+                img.decoding = 'async';
                 thumb.appendChild(img);
                 if (showHero && idx === 0) {
                     const badge = document.createElement('div');
@@ -1712,6 +1714,10 @@
         async function ghPut(path, content, message, sha = null) { if (!GH_TOKEN) return alert("Admin Token Missing"); showLoading(true); try { const res = await fetch(`https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}/contents/${path}`, { method: 'PUT', headers: { "Authorization": `token ${GH_TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify({ message: message, content: btoa(String.fromCharCode(...new Uint8Array(new TextEncoder().encode(content)))), branch: CONFIG.branch, sha: sha }) }); showLoading(false); return res.ok; } catch(e) { showLoading(false); alert("Error saving: " + e.message); return false; } }
         async function ghUploadImage(file) { if (!GH_TOKEN) return null; showLoading(true); const filename = `images/${Date.now()}-${file.name.replace(/\s/g, '_')}`; const base64 = await new Promise(r => { const reader = new FileReader(); reader.onloadend = () => r(reader.result.split(',')[1]); reader.readAsDataURL(file); }); const res = await fetch(`https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}/contents/${filename}`, { method: 'PUT', headers: { "Authorization": `token ${GH_TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify({ message: `Upload ${filename}`, content: base64, branch: CONFIG.branch }) }); showLoading(false); return res.ok ? filename : null; }
         function getImgUrl(path) { return path ? (path.startsWith('http') ? path : `https://raw.githubusercontent.com/${CONFIG.owner}/${CONFIG.repo}/${CONFIG.branch}/${path}`) : ''; }
+        // Small 800px JPEG copy in images/thumbs/ (made by scripts/make-thumbs.sh) for cards and galleries.
+        // Falls back to the full-size original if the thumbnail is missing.
+        function getThumbUrl(path) { if (!path || path.startsWith('http')) return getImgUrl(path); return getImgUrl('images/thumbs/' + path.split('/').pop() + '.jpg'); }
+        function imgAttrs(path) { return `src="${getThumbUrl(path)}" data-full="${getImgUrl(path)}" onerror="this.onerror=null;this.src=this.dataset.full" loading="lazy" decoding="async"`; }
         function showLoading(show) { document.getElementById('loading').style.display = show ? 'flex' : 'none'; }
 
         async function loadData() {
@@ -1823,7 +1829,7 @@
                         <button class="action-btn-round edit-btn" onclick="event.stopPropagation(); editUpdate(0)" title="Edit">✎</button>
                         <button class="action-btn-round delete-btn" onclick="event.stopPropagation(); deleteUpdate(0)" title="Delete">✕</button>
                     </div>
-                    ${heroImage ? `<img src="${getImgUrl(heroImage)}" class="hero-update-image" onclick="event.stopPropagation(); openLightbox(this.src)">` : ''}
+                    ${heroImage ? `<img ${imgAttrs(heroImage)} class="hero-update-image" onclick="event.stopPropagation(); openLightbox(this.dataset.full)">` : ''}
                     <div class="hero-update-content">
                         <div class="update-meta">
                             <span>${hero.date}</span>
@@ -1842,8 +1848,11 @@
                     galleryDiv.className = 'update-photo-gallery';
                     hero.images.forEach(img => {
                         const galleryImg = document.createElement('img');
-                        galleryImg.src = getImgUrl(img);
-                        galleryImg.onclick = (e) => { e.stopPropagation(); openLightbox(galleryImg.src); };
+                        galleryImg.src = getThumbUrl(img);
+                        galleryImg.loading = 'lazy';
+                        galleryImg.decoding = 'async';
+                        galleryImg.onerror = () => { galleryImg.onerror = null; galleryImg.src = getImgUrl(img); };
+                        galleryImg.onclick = (e) => { e.stopPropagation(); openLightbox(getImgUrl(img)); };
                         galleryDiv.appendChild(galleryImg);
                     });
                     heroDiv.appendChild(galleryDiv);
@@ -1905,7 +1914,7 @@
                             <button class="action-btn-round edit-btn" onclick="event.stopPropagation(); editUpdate(${idx + 1})" title="Edit">✎</button>
                             <button class="action-btn-round delete-btn" onclick="event.stopPropagation(); deleteUpdate(${idx + 1})" title="Delete">✕</button>
                         </div>
-                        ${cardImage ? `<img src="${getImgUrl(cardImage)}" class="update-thumbnail" onclick="event.stopPropagation(); openLightbox(this.src)">` : ''}
+                        ${cardImage ? `<img ${imgAttrs(cardImage)} class="update-thumbnail" onclick="event.stopPropagation(); openLightbox(this.dataset.full)">` : ''}
                         <div class="update-card-content">
                             <div class="update-meta">
                                 <span>${u.date}</span>
@@ -2079,7 +2088,7 @@
                         <button class="action-btn-round edit-btn" onclick="event.stopPropagation(); editCrew(${idx})" title="Edit">✎</button>
                         <button class="action-btn-round delete-btn" onclick="event.stopPropagation(); deleteCrew(${idx})" title="Delete">✕</button>
                     </div>
-                    ${member.photo ? `<img src="${getImgUrl(member.photo)}" class="crew-photo">` : '<div class="crew-photo"></div>'}
+                    ${member.photo ? `<img ${imgAttrs(member.photo)} class="crew-photo">` : '<div class="crew-photo"></div>'}
                     <div class="crew-content">
                         <h2 class="crew-name">${escapeHtml(member.name || '')}</h2>
                         <div class="crew-role">${escapeHtml(member.role || '')}</div>
@@ -2387,7 +2396,7 @@
             return await ghPut('bookings.json', content, 'Update bookings', existing?.sha);
         }
 
-        function renderGallery() { const c = document.getElementById('gallery-grid'); c.innerHTML = ''; if (manifest.gallery && manifest.gallery.length) { [...manifest.gallery].reverse().forEach((img, idx) => { const originalIdx = manifest.gallery.length - 1 - idx; const div = document.createElement('div'); div.className = 'gallery-item'; div.onclick = () => openLightbox(getImgUrl(img.url)); div.innerHTML = `<img src="${getImgUrl(img.url)}" loading="lazy"><div class="gallery-del admin-only" onclick="event.stopPropagation(); deleteGalleryPhoto(${originalIdx})">✕</div>`; c.appendChild(div); }); } else c.innerHTML = '<p style="color:#aaa; grid-column:1/-1; text-align:center;">No photos uploaded.</p>'; }
+        function renderGallery() { const c = document.getElementById('gallery-grid'); c.innerHTML = ''; if (manifest.gallery && manifest.gallery.length) { [...manifest.gallery].reverse().forEach((img, idx) => { const originalIdx = manifest.gallery.length - 1 - idx; const div = document.createElement('div'); div.className = 'gallery-item'; div.onclick = () => openLightbox(getImgUrl(img.url)); div.innerHTML = `<img ${imgAttrs(img.url)}><div class="gallery-del admin-only" onclick="event.stopPropagation(); deleteGalleryPhoto(${originalIdx})">✕</div>`; c.appendChild(div); }); } else c.innerHTML = '<p style="color:#aaa; grid-column:1/-1; text-align:center;">No photos uploaded.</p>'; }
         async function deleteGalleryPhoto(idx) { /* if(!confirm("Delete?")) return; */ manifest.gallery.splice(idx, 1); await saveManifestToGitHub(true); renderGallery(); }
 
         function renderManifest() {
@@ -2503,7 +2512,7 @@
                     </div>
                     <div class="masonry-map">
                         ${useHeroImg
-                            ? `<img class="masonry-hero-img" src="${getImgUrl(trip.images[0])}" onclick="event.stopPropagation(); openLightbox([${allImgUrls}])">`
+                            ? `<img class="masonry-hero-img" ${imgAttrs(trip.images[0])} onclick="event.stopPropagation(); openLightbox([${allImgUrls}])">`
                             : `<div id="map-${trip.date}" class="masonry-map-container"></div>`}
                     </div>
                     <div class="masonry-content">
@@ -2518,12 +2527,12 @@
                                     ? `<span style="cursor:pointer;" onclick="event.stopPropagation(); openLightbox([${allImgUrls}])">📷 ${trip.images.length} Photos</span>`
                                     : !useHeroImg
                                         ? `<span style="display:flex; align-items:center; gap:5px; cursor:pointer;" onclick="event.stopPropagation(); openLightbox([${allImgUrls}])">
-                                            <img src="${getImgUrl(trip.images[0])}" style="width:40px; height:40px; object-fit:cover; border-radius:4px; border:1px solid #ddd;">
+                                            <img ${imgAttrs(trip.images[0])} style="width:40px; height:40px; object-fit:cover; border-radius:4px; border:1px solid #ddd;">
                                             ${trip.images.length > 1 ? `${trip.images.length} Photos` : 'Photo'}
                                         </span>`
                                         : ''
                                 : trip.image ? `<span style="display:flex; align-items:center; gap:5px; cursor:pointer;" onclick="event.stopPropagation(); openLightbox('${getImgUrl(trip.image)}')">
-                                    <img src="${getImgUrl(trip.image)}" style="width:40px; height:40px; object-fit:cover; border-radius:4px; border:1px solid #ddd;">
+                                    <img ${imgAttrs(trip.image)} style="width:40px; height:40px; object-fit:cover; border-radius:4px; border:1px solid #ddd;">
                                     Photo
                                 </span>` : ''}
                         </div>
