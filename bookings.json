@@ -98,11 +98,11 @@
     "status": "trip"
   },
   {
-    "guest": "Lucas visit",
+    "guest": "Bronx Averill visit",
     "startDate": "2027-02-14",
-    "endDate": "2027-02-20",
+    "endDate": "2027-02-19",
     "location": "Samaná, DR",
-    "status": "tentative"
+    "status": "confirmed"
   },
   {
     "guest": "Live aboard",
